@@ -34,7 +34,8 @@ def get(url):
         left = r.headers.get("x-requests-remaining")
         return json.load(r), left
 
-SCAN_HOURS_ET = [11, 14, 17, 20]   # must match the workflow schedule
+SCAN_HOURS_ET = list(range(11, 23))  # hourly 11am-10pm ET, must match the workflow schedule
+RUN_RATE = 0.5  # GitHub actually starts only about half of scheduled runs
 LOOKAHEAD_HRS = 8
 
 def upcoming(sport):
@@ -51,8 +52,8 @@ def budget(remaining):
     et = datetime.now(ZoneInfo("America/New_York"))
     days_left = calendar.monthrange(et.year, et.month)[1] - et.day
     scans_today = max(1, sum(h >= et.hour for h in SCAN_HOURS_ET))
-    total_scans = scans_today + days_left * len(SCAN_HOURS_ET)
-    return int(remaining) // total_scans
+    total_scans = (scans_today + days_left * len(SCAN_HOURS_ET)) * RUN_RATE
+    return int(int(remaining) // max(1, total_scans))
 
 def pick_markets(n_sports, allowance):
     wanted = [m for m in MARKETS.split(",") if m]

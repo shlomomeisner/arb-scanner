@@ -1,8 +1,8 @@
 name: Scan for arbs
 on:
   schedule:
-    - cron: "30 16,19,22 * * *"   # 11:30am, 2:30pm, 5:30pm ET
-    - cron: "30 1 * * *"          # 8:30pm ET (budget is paced to last the month)
+    - cron: "7 16-23 * * *"   # every hour 11am-6pm ET
+    - cron: "7 0-3 * * *"     # every hour 7pm-10pm ET (budget is paced to last the month)
   workflow_dispatch:            # "Run workflow" button = scan now
 jobs:
   scan:
