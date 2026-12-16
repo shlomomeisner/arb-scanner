@@ -7,7 +7,7 @@ who wins. The script prints the bet split and pushes an alert to your phone.
 
 Odds come from The Odds API (the-odds-api.com). Free key = 500 requests/month.
 """
-import json, os, sys, urllib.request, urllib.parse
+import json, os, re, sys, urllib.request, urllib.parse, urllib.error
 from datetime import datetime, timezone, timedelta
 from zoneinfo import ZoneInfo
 import calendar
@@ -62,9 +62,14 @@ def pick_markets(n_sports, allowance):
     return ",".join(wanted)
 
 def fetch(sport, markets):
-    q = urllib.parse.urlencode({"apiKey": API_KEY, "regions": REGIONS,
-        "markets": markets, "oddsFormat": "decimal"})
-    return get(f"https://api.the-odds-api.com/v4/sports/{sport}/odds/?{q}")
+    base = {"apiKey": API_KEY, "regions": REGIONS, "markets": markets, "oddsFormat": "decimal"}
+    url = "https://api.the-odds-api.com/v4/sports/{}/odds/?{}"
+    try:  # ask for deep links into each book; fall back if the plan doesn't allow it
+        return get(url.format(sport, urllib.parse.urlencode({**base, "includeLinks": "true"})))
+    except urllib.error.HTTPError as e:
+        if e.code not in (400, 401, 403, 422): raise
+        print(f"{sport}: links not available ({e.code}), scanning without them")
+        return get(url.format(sport, urllib.parse.urlencode(base)))
 
 def find_arbs(games):
     out = []
@@ -74,6 +79,7 @@ def find_arbs(games):
             continue  # skip live games: lines move too fast
         for mkt in {m["key"] for b in g["bookmakers"] for m in b["markets"]}:
             groups = {}  # line -> {outcome -> (price, book)}
+            links = {}   # (line, outcome) -> deep link into that book's app/site
             for b in g["bookmakers"]:
                 if (BOOKS and b["key"] not in BOOKS) or not mine(b["title"]):
                     continue
@@ -89,7 +95,8 @@ def find_arbs(games):
                         best = groups.setdefault(line, {})
                         if name not in best or o["price"] > best[name][0]:
                             best[name] = (o["price"], b["title"])
-            for best in groups.values():
+                            links[(line, name)] = o.get("link") or m.get("link") or b.get("link")
+            for line, best in groups.items():
                 if len(best) < 2: continue
                 implied = sum(1 / p for p, _ in best.values())
                 if implied >= 1: continue
@@ -99,7 +106,8 @@ def find_arbs(games):
                 label = {"h2h": "moneyline", "spreads": "spread", "totals": "over/under"}.get(mkt, mkt)
                 out.append({"game": f"{g['away_team']} @ {g['home_team']}", "sport": g["sport_title"],
                             "start": g["commence_time"], "market": label, "profit": profit,
-                            "payout": BANKROLL / implied, "bets": bets})
+                            "payout": BANKROLL / implied, "bets": bets,
+                            "links": [(f"{n} at {bk}", links.get((line, n))) for n, (p, bk) in best.items()]})
     return out
 
 def american(d):
@@ -113,10 +121,14 @@ def fmt(a):
     lines.append(f"  Total ${BANKROLL:,.0f}. Whoever wins, you get back ${a['payout']:,.2f}")
     return "\n".join(lines)
 
-def notify(text):
+def notify(text, links=None):
+    """Phone alert. links = [(label, url)] become tap-to-open buttons (ntfy allows 3)."""
     if not NTFY: return
-    req = urllib.request.Request(f"https://ntfy.sh/{NTFY}", data=text.encode(),
-        headers={"Title": "Arb found", "Priority": "high"})
+    headers = {"Title": "Arb found", "Priority": "high"}
+    acts = [f"view, {re.sub(r'[,;]', ' ', lbl)[:40]}, {url}" for lbl, url in (links or []) if url][:3]
+    if acts: headers["Actions"] = "; ".join(acts)
+    req = urllib.request.Request(f"https://ntfy.sh/{NTFY}", data=text.encode("utf-8"),
+        headers=headers)
     urllib.request.urlopen(req, timeout=15)
 
 def main(allowance_override=None, seen=None):
@@ -162,7 +174,7 @@ def main(allowance_override=None, seen=None):
     else:
         new = arbs
     if new:
-        notify("\n\n".join(fmt(a) for a in new[:5]))
+        notify("\n\n".join(fmt(a) for a in new[:5]), new[0].get("links"))
     return arbs
 
 if __name__ == "__main__":
