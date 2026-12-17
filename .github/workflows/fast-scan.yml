@@ -1,0 +1,21 @@
+name: Fast scan (DK, FanDuel, BetMGM)
+on:
+  schedule:
+    - cron: "11,41 16-23 * * *"   # every 30 min, 11am-6:41pm ET
+    - cron: "11,41 0-3 * * *"     # every 30 min, 7pm-10:41pm ET
+  workflow_dispatch:
+  push:
+    paths: ["rundown.py"]
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: python rundown.py
+        env:
+          RUNDOWN_KEY: ${{ secrets.RUNDOWN_KEY || 'c05f0cba3465333e5f24379922f4d4b02c654ec16133c1facbec19523302b409' }}
+          NTFY_TOPIC: arb-shlomo-903401ee
+          MIN_PROFIT: ${{ vars.MIN_PROFIT || '1.0' }}
