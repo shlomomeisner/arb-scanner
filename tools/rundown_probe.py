@@ -10,4 +10,9 @@ e = get(f"/sports/4/events/{d}?market_ids=1,2,3&affiliate_ids=19,22,23&main_line
 print("TOPKEYS:", list(e.keys()) if isinstance(e, dict) else type(e))
 evs = e.get("events", e) if isinstance(e, dict) else e
 print("NEVENTS:", len(evs))
-print("EVENT0:", json.dumps(evs[0], indent=1)[:9000] if evs else None)
+up = [x for x in evs if x.get("score",{}).get("event_status") == "STATUS_SCHEDULED"] or evs
+x = up[-1]
+print("STATUS:", x.get("score",{}).get("event_status"), [t["name"]+" "+t["mascot"] for t in x["teams"]])
+print("MARKETSTYPE:", type(x.get("markets")))
+print("MARKETS:", json.dumps(x.get("markets"), indent=1)[:12000])
+print("OTHERKEYS:", [k for k in x.keys()])
