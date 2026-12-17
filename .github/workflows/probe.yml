@@ -1,0 +1,12 @@
+name: Probe TheRundown
+on:
+  push:
+    paths: ["tools/rundown_probe.py"]
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python tools/rundown_probe.py
+        env:
+          RUNDOWN_KEY: c05f0cba3465333e5f24379922f4d4b02c654ec16133c1facbec19523302b409
